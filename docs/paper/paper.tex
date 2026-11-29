@@ -1,0 +1,292 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[left=0.625in,right=0.625in,top=0.75in,bottom=1in,columnsep=0.25in]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{graphicx,booktabs,array,amsmath,amssymb,multirow}
+\usepackage{titlesec,enumitem,balance}
+\usepackage[labelsep=period,font=small,justification=justified,singlelinecheck=false]{caption}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=black]{hyperref}
+\usepackage{cite}
+\captionsetup[table]{labelsep=newline,textfont=sc,justification=centering,skip=3pt}
+\captionsetup[figure]{skip=3pt}
+\renewcommand{\thetable}{\Roman{table}}
+\renewcommand{\figurename}{Fig.}
+\titleformat{\section}{\centering\small\scshape}{\thesection.}{0.5em}{}
+\titleformat{\subsection}[runin]{\itshape}{\thesubsection}{0.4em}{}[.\ ]
+\renewcommand{\thesection}{\Roman{section}}
+\renewcommand{\thesubsection}{\Alph{subsection}.}
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+\titlespacing*{\subsection}{0pt}{5pt}{0.45em}
+\setlength{\parindent}{9pt}\setlength{\parskip}{0pt}
+\setlist{nosep,leftmargin=1.4em}
+\newcommand{\code}[1]{{\small\texttt{#1}}}
+\pagestyle{plain}
+\begin{document}
+\twocolumn[{%
+\begin{center}
+{\LARGE\bfseries Classifying Persistent and Industrial Thermal Sources in Satellite Fire Detections Using Gradient Boosting, Weak Labels and Spatial Validation\par}
+\vspace{10pt}
+\begin{tabular}{@{}p{0.31\textwidth}p{0.31\textwidth}p{0.31\textwidth}@{}}
+\centering\large Shiro Mani Tripathi &\centering\large Aarya Kumar &\centering\large Blossom\tabularnewline
+\centering\small Reg.\ No.\ 12416040 &\centering\small Reg.\ No.\ 12405591 &\centering\small Faculty Mentor\tabularnewline
+\centering\small Computer Science and Engineering &\centering\small Computer Science and Engineering &\centering\small Computer Science and Engineering\tabularnewline
+\centering\small Lovely Professional University &\centering\small Lovely Professional University &\centering\small Lovely Professional University\tabularnewline
+\centering\small Phagwara, Punjab, India &\centering\small Phagwara, Punjab, India &\centering\small Phagwara, Punjab, India\tabularnewline
+\end{tabular}
+\end{center}
+\vspace{4pt}
+\begin{center}
+\begin{minipage}{0.97\textwidth}
+\small\textit{\textbf{Abstract}---}\textbf{Satellite fire products such as NASA FIRMS flag thermal anomalies but do not say what caused them, so a refinery flare, a kiln, a burning field and a landfill fire can all look alike. This paper describes SIH26162, a small end-to-end system that turns 1,739,550 VIIRS 375~m detections over India (September 2023 to June 2026) into 644,550 grid cells, describes each cell with ten thermal features, and classifies it into four classes: vegetation or agricultural fire, industrial-fire candidate, persistent thermal source and other short-lived hotspot. No verified ground truth exists, so the training labels are weak labels derived from how each cell behaves over time. We therefore evaluate with a spatial-block hold-out, audit the features for leakage, and compare five classifiers. XGBoost scores best, with macro F1 0.820, balanced accuracy 0.927 and accuracy 0.920 on 125,839 held-out cells. When leakage is reduced, adding OpenStreetMap context does not improve any of the five models, so OpenStreetMap is used only as evidence shown to an analyst. The industrial class is the weakest, with high recall but low precision. All scores measure agreement with the weak labels, not real-world detection accuracy, and no comparison with a register of known industrial sites was run.}\par
+\vspace{4pt}
+\small\textit{\textbf{Index Terms}---}thermal anomalies, NASA FIRMS, VIIRS, industrial fire, gradient boosting, weak supervision, spatial validation, OpenStreetMap.
+\end{minipage}
+\end{center}
+\vspace{6pt}
+}]
+
+\section{Introduction}
+Satellites now report fires and other hot spots almost in real time. NASA's Fire Information for Resource Management System (FIRMS) distributes detections from the VIIRS and MODIS sensors \cite{schroeder2014,giglio2016}, and these data are widely used to track wildfires and crop-residue burning. A detection, however, is only a hot pixel. It does not say whether the heat came from a forest, a farm, a landfill or a factory. For environmental monitoring, safety checks and industrial surveillance, the useful question is different: which of the thousands of daily detections look like a persistent or industrial source?
+
+Two observations make this question tractable. First, industrial heat sources such as flares, furnaces and kilns tend to run at all hours and in the same place for months, while crop fires are mostly daytime events that rarely return to the same spot \cite{elvidge2013}. Second, public map data such as OpenStreetMap (OSM) \cite{haklay2008} describe nearby industrial land use, which a human analyst can use to judge a detection.
+
+We built SIH26162, a small system for the Smart India Hackathon problem on this topic. It aggregates FIRMS detections into grid cells, extracts thermal features, trains a classifier, and serves the result through a web API and a map dashboard. The main difficulty is honesty about evaluation. There is no verified list of which cells are industrial, so labels come from rules on the same satellite data. A model can then score very well simply by rediscovering the rule. A large part of this paper is therefore about measuring what the scores do and do not mean.
+
+The contributions are:
+\begin{enumerate}
+\item A complete pipeline from FIRMS archive to grid features, trained model, REST API with PostGIS storage and a React map interface.
+\item A comparison of five classifiers under a spatial-block hold-out that keeps neighbouring cells out of both training and test sets.
+\item A leakage audit that shows how much of the apparent accuracy comes from the labelling rule, and a controlled test showing that OSM features do not help the classifier.
+\item An honest list of what the study does not show, including the absence of independent ground truth.
+\end{enumerate}
+
+\section{Related Work}
+\textbf{Active-fire products.} The VIIRS 375~m active-fire algorithm improved detection of small and low-intensity fires compared with earlier sensors \cite{schroeder2014}, and the MODIS Collection 6 algorithm provides the longer record \cite{giglio2016}. These products report brightness temperature, fire radiative power (FRP) and a detection confidence, and the archive tags each pixel with a type that includes presumed vegetation fire and other static land source.
+
+\textbf{Nighttime and industrial heat.} Elvidge et al.\ used VIIRS night-time data to estimate the temperature and size of high-temperature sources such as gas flares \cite{elvidge2013}, and earlier work mapped global gas flaring from satellite data \cite{elvidge2009}. Their results support the idea that persistence and night activity separate industrial sources from vegetation fires.
+
+\textbf{Map context.} OpenStreetMap provides user-contributed data on land use and infrastructure \cite{haklay2008}. Coverage varies by region and tag, which matters when it is used as a feature.
+
+\textbf{Tree ensembles.} Random forests \cite{breiman2001} and gradient-boosted trees, including XGBoost \cite{chen2016}, are strong defaults for tabular data. We also use the implementations in scikit-learn \cite{pedregosa2011}.
+
+\textbf{Spatial validation and leakage.} Random row-level splits can overstate accuracy when nearby samples are similar, and block cross-validation is recommended for spatial data \cite{roberts2017,ploton2020}. Leakage, where information about the target reaches the model through the features, is a separate and common cause of inflated scores \cite{kaufman2012}.
+
+\textbf{Weak labels and anomaly detection.} Weak supervision builds training labels from rules or heuristics when manual labels are unavailable \cite{ratner2017}. Isolation forests offer a label-free way to find rare, unusual samples \cite{liu2008}. For imbalanced classes, macro-averaged F1 and balanced accuracy are more informative than plain accuracy \cite{he2009,brodersen2010,sokolova2009}.
+
+\section{Data and Features}
+\subsection{Source data}
+We use the NASA FIRMS VIIRS 375~m S-NPP standard archive for India. It has 1,739,550 detections with 15 fields, from 15 September 2023 to 30 June 2026 on 960 distinct acquisition dates. The audit found no missing values, no duplicate rows and no invalid coordinates. The archive's own type field marks 87.59\% of detections as presumed vegetation fire, 12.24\% as other static land source, 0.17\% as offshore and 31 as volcano. We treat this field as a weak hint, not as a validated industrial label.
+
+\subsection{Grid aggregation}
+Detections are snapped to a 0.01$^\circ$ grid (about 1~km). This gives 644,550 cells, each with a count of detections, the number of distinct active days, first and last dates, and summaries of FRP, brightness and confidence. The data are strongly concentrated: 510 cells have at least 100 detections and 45 have at least 1,000. Table~\ref{tab:data} summarises the dataset.
+
+\begin{table}[t]
+\caption{Dataset Summary}\label{tab:data}
+\centering\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Item & Value\\\midrule
+Sensor / product & VIIRS 375~m S-NPP archive\\
+Region & India\\
+Period & 15 Sep 2023 -- 30 Jun 2026\\
+Raw detections & 1,739,550\\
+Grid cells (0.01$^\circ$) & 644,550\\
+Features used by the model & 10\\
+Classes & 4 (weak labels)\\
+Spatial blocks (0.10$^\circ$) & 24,938\\
+Training / test cells & 518,711 / 125,839\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Model features}
+The final model uses ten features per cell: the total detection count, the day and night detection counts, the maximum and standard deviation of FRP, the mean and maximum brightness temperature (band I4), the mean and maximum brightness temperature in band I5, and the mean confidence score. Confidence classes low, nominal and high are mapped to 30, 50 and 80. Missing or non-finite values are rejected, never filled in.
+
+\subsection{Weak labels}
+Each cell has one of four weak labels. The class profiles in Table~\ref{tab:classes} summarise the observed behaviour. Vegetation or agricultural cells are seen on at most three days, almost only in daylight, and are mostly one-off events. Persistent thermal cells are seen on tens to hundreds of days over months to years, mostly at night. Industrial candidates sit between these: they recur on several days and have a mid-level night share. The remaining cells are other short-lived hotspots. The labelling script is not part of the repository we analysed, and the rule written in the project notes reproduces the binary persistent-source label in 98.8\% of cells, not all, so Table~\ref{tab:classes} describes the labels as they appear in the data.
+
+\begin{table}[t]
+\caption{Class Profile (Median Values per Cell)}\label{tab:classes}
+\centering\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Class & Cells & Share & Det. & Days & Span & Night\\
+ & & (\%) & & active & (d) & ratio\\\midrule
+0 Vegetation/agric. & 334,187 & 51.85 & 1 & 1 & 1 & 0.00\\
+1 Industrial cand. & 7,207 & 1.12 & 7 & 4 & 726 & 0.40\\
+2 Persistent thermal & 1,652 & 0.26 & 46.5 & 41.5 & 884 & 0.95\\
+3 Other/ephemeral & 301,504 & 46.78 & 3 & 2 & 361 & 0.08\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{OpenStreetMap context}
+For the cells with OSM coverage we count mapped features within 2~km (all features, industrial land use and buildings, power infrastructure, and man-made structures such as chimneys and storage tanks) and the distance to the nearest one. Of 514 map tiles queried through the Overpass API, 493 succeeded and 21 failed on timeouts or network errors, giving context for 67,273 cells. Cells without context stay marked as unknown and are never set to zero.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{fig/fig1_pipeline.pdf}
+\caption{Processing chain of SIH26162. Blue blocks are trained or computed by us, grey blocks are inputs or labels, and orange blocks are serving components. OpenStreetMap context is shown to the analyst and is not an input to the model.}\label{fig:pipeline}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{fig/fig2_classes.pdf}
+\caption{(a) Number of grid cells per weak class on a logarithmic axis. (b) A random sample of 40,000 cells by active days and night ratio, showing how the classes occupy different regions of the label space.}\label{fig:classes}
+\end{figure*}
+
+\section{Method}
+\subsection{Spatial-block split}
+To stop neighbouring cells from appearing in both training and test sets, cells are grouped into 0.10$^\circ$ blocks (about 11~km), giving 24,938 blocks. A grouped shuffle split with seed 42 puts 80\% of blocks in training (518,711 cells) and 20\% in test (125,839 cells). The test set has 65,766, 1,269, 323 and 58,481 cells in classes 0 to 3.
+
+\subsection{Classifiers}
+Five models are trained on the same split: logistic regression with standardised inputs, a decision tree (depth 12), a random forest (100 trees, depth 14), histogram gradient boosting (200 iterations, learning rate 0.08), and XGBoost (300 trees, depth 6, learning rate 0.08, 0.9 row and column sampling, histogram method, softmax output). Class imbalance is handled with balanced sample weights $w_c = N/(K\,n_c)$, where $N$ is the number of training cells, $K=4$ the number of classes and $n_c$ the cells in class $c$.
+
+\subsection{Metrics}
+Accuracy is dominated by the two large classes, so we report macro F1, the mean of the four per-class F1 scores, and balanced accuracy, the mean per-class recall \cite{sokolova2009,brodersen2010}. Macro F1 is the headline score because it punishes weakness on the two rare classes.
+
+\subsection{Leakage audit}
+Several quantities that define the labels, namely active days, span in days, night ratio, the archive type count and the mean FRP, are excluded from the model, as are the ratios derived from them. The detection and night counts remain, and together with the day count they still allow the night ratio to be computed. The result is therefore a leakage-reduced setting, not a leakage-free one.
+
+\subsection{System implementation}
+Fig.~\ref{fig:pipeline} shows the system. A backend written with FastAPI exposes the endpoints in Table~\ref{tab:api}. Hotspot cells are stored in PostgreSQL with PostGIS, which supports radius searches on geography distance. A separate script downloads near-real-time data from the NOAA-20 and NOAA-21 VIIRS satellites, builds the same grid features, and attaches only verified OSM context. The React front end shows hotspots on a map with the model label, the model score and the OSM evidence. The predictor loads the saved model and rejects a request with missing features instead of guessing, and returns an explicit ``model not available'' answer when no model file is installed. The repository has 25 automated test functions covering the predictor, the API, the hotspot queries and the database.
+
+\begin{table}[t]
+\caption{REST API Endpoints}\label{tab:api}
+\centering\footnotesize
+\begin{tabular}{@{}p{1.55in}p{1.55in}@{}}
+\toprule
+Endpoint & Purpose\\\midrule
+GET /api/health & liveness check\\
+GET /api/hotspots & filtered list of cells\\
+GET /api/hotspots/stats & counts and OSM coverage\\
+GET /api/hotspots/nearby & radius search (PostGIS)\\
+GET /api/hotspots/\{id\} & one cell by id\\
+GET /api/hotspots/\{id\}/classify & classify a stored cell\\
+POST /api/hotspots/classify & classify given features\\
+POST /api/predict & event-based prediction\\
+GET /api/models/summary & model metadata\\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Experimental Setup}
+All models use the ten features, the same split and the same sample weights. Scores are computed once on the held-out spatial blocks. The OSM experiment uses the 67,273 cells with real OSM context and compares the same five models with and without the five OSM features, using the same split and labels. All code uses Python with scikit-learn and XGBoost 3.4.1, and every random seed is 42.
+
+\section{Results}
+\subsection{Model comparison}
+Table~\ref{tab:models} and Fig.~\ref{fig:models} give the benchmark. XGBoost has the highest macro F1 (0.820) and accuracy (0.920). Histogram gradient boosting has a slightly higher balanced accuracy (0.932) and trains in about a sixth of the time. Logistic regression is clearly worse (macro F1 0.680), which shows that the class boundaries are not linear. The four tree-based models are within 0.03 macro F1 of each other.
+
+\begin{table}[t]
+\caption{Benchmark on Held-Out Spatial Blocks (125,839 Cells)}\label{tab:models}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccr@{}}
+\toprule
+Model & Macro F1 & Bal.\ acc. & Acc. & Train (s)\\\midrule
+Logistic regression & 0.6799 & 0.8803 & 0.8663 & 10.69\\
+Decision tree & 0.7924 & 0.9115 & 0.8995 & 3.95\\
+Random forest & 0.8106 & 0.9239 & 0.9082 & 17.02\\
+Hist.\ grad.\ boosting & 0.8116 & \textbf{0.9323} & 0.9166 & 5.40\\
+XGBoost (selected) & \textbf{0.8204} & 0.9269 & \textbf{0.9202} & 31.09\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig/fig3_models.pdf}
+\caption{Macro F1 and balanced accuracy of the five classifiers on the held-out spatial blocks.}\label{fig:models}
+\end{figure}
+
+\subsection{How much comes from the labelling rule}
+The scores in Table~\ref{tab:models} measure how well a model reproduces the labels, so we checked how easy the labels are to reproduce. A depth-6 decision tree given the six label-defining quantities (detections, active days, span, night ratio, archive type count and mean FRP) reaches a macro F1 of 0.979 on the same test cells. A tree given only the detection count and the night ratio reaches 0.651. An early version of the project that used all features reported perfect scores of 1.000 for three models on a binary version of the task, which we now regard as leakage. The honest score is therefore the leakage-reduced one in Table~\ref{tab:models}, and it is a measure of agreement with the rule.
+
+\subsection{Effect of OpenStreetMap context}
+Fig.~\ref{fig:osm} and Table~\ref{tab:osm} compare each model with and without OSM features on an untouched test set, using the leakage-reduced feature set. Adding OSM lowered macro F1 for every model, by 0.003 to 0.012. In an earlier controlled comparison with all features, OSM gave a small gain for logistic regression and a loss for the random forest, and left the other three unchanged. The five OSM features together contribute about 2.3\% of the XGBoost feature importance. We therefore keep OSM out of the model and use it only as supporting evidence. This does not mean OSM is irrelevant to industrial activity, only that it did not help agreement with these labels.
+
+\begin{table}[t]
+\caption{Macro F1 Without and With OSM Features (Untouched Test)}\label{tab:osm}
+\centering\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & FIRMS only & + OSM & Change\\\midrule
+Logistic regression & 0.6847 & 0.6819 & $-$0.0028\\
+Decision tree & 0.7915 & 0.7796 & $-$0.0119\\
+Random forest & 0.8250 & 0.8127 & $-$0.0123\\
+Hist.\ grad.\ boosting & 0.8300 & 0.8236 & $-$0.0064\\
+XGBoost & 0.8408 & 0.8346 & $-$0.0062\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig/fig4_osm.pdf}
+\caption{Macro F1 on the untouched test set with FIRMS features only and with OSM features added.}\label{fig:osm}
+\end{figure}
+
+\subsection{Per-class behaviour}
+Table~\ref{tab:perclass} and Fig.~\ref{fig:cm} show per-class results. The XGBoost per-class numbers were not stored with the model file, so these come from a re-run of histogram gradient boosting on the identical split, which gives macro F1 0.812 and matches Table~\ref{tab:models}. The two large classes and the persistent class are handled well (F1 0.91 to 0.94). The industrial class has recall of 0.959 but precision of only 0.330. Of the 3,683 cells predicted as industrial, 2,446 carry the other/ephemeral label. This confusion is expected, because both classes recur on a few days and the model cannot see the span or active-day count.
+
+\begin{table}[t]
+\caption{Per-Class Results (Histogram Gradient Boosting Re-Run)}\label{tab:perclass}
+\centering\footnotesize
+\begin{tabular}{@{}lcccr@{}}
+\toprule
+Class & Precision & Recall & F1 & Test cells\\\midrule
+0 Vegetation/agric. & 0.960 & 0.917 & 0.938 & 65,766\\
+1 Industrial cand. & 0.330 & 0.959 & 0.492 & 1,269\\
+2 Persistent thermal & 0.876 & 0.938 & 0.906 & 323\\
+3 Other/ephemeral & 0.907 & 0.915 & 0.911 & 58,481\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{fig/fig5_confusion.pdf}
+\caption{Row-normalised confusion matrix on the held-out spatial blocks, with cell counts in brackets (histogram gradient boosting).}\label{fig:cm}
+\end{figure}
+
+\subsection{Geographic pattern}
+Fig.~\ref{fig:map} plots the cells labelled as industrial candidates and persistent thermal sources over all cells. The industrial candidates form dense clusters in several regions of central, eastern and northern India as well as scattered points elsewhere, and the persistent sources are sparser and more isolated. We did not compare these clusters with a register of industrial sites, so the figure shows where the labels fall and is not evidence that a place is industrial.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{fig/fig6_map.pdf}
+\caption{Cells labelled industrial candidate (red) and persistent thermal source (blue) over a random sample of all cells (grey).}\label{fig:map}
+\end{figure}
+
+\section{Discussion and Limitations}
+\textbf{What the results support.} Within a spatially separated test set, a gradient-boosted model reproduces the four weak labels from ten thermal features with macro F1 of about 0.82. The rare classes are the hard part, and the system is a prioritisation tool for an analyst, not an automatic detector of industrial fires.
+
+\textbf{What they do not support.} The main limit is that the labels are rules on FIRMS behaviour and are not verified. A high score means the model learned the rule, which is why we call the metrics agreement scores. We did not compare against any register of industrial sites, flare inventories or field reports, and recurrent heat alone does not prove that a location is industrial. The industrial class has low precision, so most cells it flags are not labelled industrial.
+
+\textbf{Other limits.} The leakage-reduced feature set still contains counts that determine the night ratio. Repeated detections from one physical source make samples dependent, and the 0.10$^\circ$ blocks do not remove correlation across block borders. OSM coverage is partial, as 21 of 514 tiles failed and the cells without context are unknown. The study has one split and one seed, so we give no confidence intervals. The model scores are uncalibrated and must not be read as probabilities. The model file is a pickle-type artifact and should be loaded only from a trusted source after checking its hash.
+
+\section{Future Work}
+The most important step is validation against independent ground truth, such as a list of refineries, steel plants, power stations and flares. Further steps include adding the span and active-day features with a clean separation between labelling and modelling, calibrating the scores, using Landsat or Sentinel thermal imagery to confirm source boundaries, adding seasonal recurrence features, repeating the study over several seeds and splits, and using the unsupervised isolation-forest baseline \cite{liu2008} to look for unusual cells without any labels.
+
+\section{Conclusion}
+We built and tested a system that classifies satellite thermal detections over India into four weak classes and serves the result through an API and a map. XGBoost reached macro F1 0.820 and balanced accuracy 0.927 on 125,839 spatially held-out cells, and OpenStreetMap context did not improve the classifier once leakage was reduced. The scores show agreement with a heuristic labelling rule, not verified detection of industrial fires. The next step is validation against known industrial sites.
+
+\section*{Acknowledgment}
+The authors thank NASA FIRMS and the OpenStreetMap contributors for the data, the maintainers of scikit-learn, XGBoost, FastAPI, PostGIS and React, and the faculty who guided the work.
+
+\begin{thebibliography}{99}
+\small
+\bibitem{schroeder2014} W. Schroeder, P. Oliva, L. Giglio, and I. A. Csiszar, ``The New VIIRS 375~m active fire detection data product: Algorithm description and initial assessment,'' \textit{Remote Sens. Environ.}, vol. 143, pp. 85--96, 2014.
+\bibitem{giglio2016} L. Giglio, W. Schroeder, and C. O. Justice, ``The collection 6 MODIS active fire detection algorithm and fire products,'' \textit{Remote Sens. Environ.}, vol. 178, pp. 31--41, 2016.
+\bibitem{elvidge2013} C. D. Elvidge, M. Zhizhin, F.-C. Hsu, and K. E. Baugh, ``VIIRS Nightfire: Satellite pyrometry at night,'' \textit{Remote Sens.}, vol. 5, no. 9, pp. 4423--4449, 2013.
+\bibitem{haklay2008} M. Haklay and P. Weber, ``OpenStreetMap: User-generated street maps,'' \textit{IEEE Pervasive Comput.}, vol. 7, no. 4, pp. 12--18, 2008.
+\bibitem{elvidge2009} C. D. Elvidge, D. Ziskin, K. E. Baugh, B. T. Tuttle, T. Ghosh, D. W. Pack, E. H. Erwin, and M. Zhizhin, ``A fifteen year record of global natural gas flaring derived from satellite data,'' \textit{Energies}, vol. 2, no. 3, pp. 595--622, 2009.
+\bibitem{breiman2001} L. Breiman, ``Random forests,'' \textit{Mach. Learn.}, vol. 45, no. 1, pp. 5--32, 2001.
+\bibitem{chen2016} T. Chen and C. Guestrin, ``XGBoost: A scalable tree boosting system,'' in \textit{Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discovery Data Mining}, 2016, pp. 785--794.
+\bibitem{pedregosa2011} F. Pedregosa \textit{et al.}, ``Scikit-learn: Machine learning in Python,'' \textit{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+\bibitem{roberts2017} D. R. Roberts \textit{et al.}, ``Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure,'' \textit{Ecography}, vol. 40, no. 8, pp. 913--929, 2017.
+\bibitem{ploton2020} P. Ploton \textit{et al.}, ``Spatial validation reveals poor predictive performance of large-scale ecological mapping models,'' \textit{Nat. Commun.}, vol. 11, Art. no. 4540, 2020.
+\bibitem{kaufman2012} S. Kaufman, S. Rosset, C. Perlich, and O. Stitelman, ``Leakage in data mining: Formulation, detection, and avoidance,'' \textit{ACM Trans. Knowl. Discovery Data}, vol. 6, no. 4, Art. no. 15, 2012.
+\bibitem{ratner2017} A. Ratner, S. H. Bach, H. Ehrenberg, J. Fries, S. Wu, and C. R\'e, ``Snorkel: Rapid training data creation with weak supervision,'' \textit{Proc. VLDB Endow.}, vol. 11, no. 3, pp. 269--282, 2017.
+\bibitem{liu2008} F. T. Liu, K. M. Ting, and Z.-H. Zhou, ``Isolation forest,'' in \textit{Proc. 8th IEEE Int. Conf. Data Mining (ICDM)}, 2008, pp. 413--422.
+\bibitem{he2009} H. He and E. A. Garcia, ``Learning from imbalanced data,'' \textit{IEEE Trans. Knowl. Data Eng.}, vol. 21, no. 9, pp. 1263--1284, 2009.
+\bibitem{brodersen2010} K. H. Brodersen, C. S. Ong, K. E. Stephan, and J. M. Buhmann, ``The balanced accuracy and its posterior distribution,'' in \textit{Proc. 20th Int. Conf. Pattern Recognit. (ICPR)}, 2010, pp. 3121--3124.
+\bibitem{sokolova2009} M. Sokolova and G. Lapalme, ``A systematic analysis of performance measures for classification tasks,'' \textit{Inf. Process. Manag.}, vol. 45, no. 4, pp. 427--437, 2009.
+\end{thebibliography}
+\end{document}

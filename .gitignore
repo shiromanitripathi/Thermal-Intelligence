@@ -1,0 +1,66 @@
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# Python / Virtual Environments
+.venv/
+env/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+
+# Data directories (exclude raw, processed, and external dataset files except .gitkeep)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+# Small files kept so the project runs after download (large training CSVs stay out)
+!data/processed/osm_context_tiles/
+!data/processed/osm_tile_manifest.csv
+!data/processed/osm_context_features.csv
+!data/processed/firms_live_spatial_features_*.csv
+data/external/*
+!data/external/.gitkeep
+
+# Model artifacts (exclude other weights except ml/saved production artifacts)
+ml/saved/*
+!ml/saved/final_model_metadata.json
+*.pkl
+*.joblib
+!ml/saved/final_multiclass_model.joblib
+*.h5
+*.onnx
+*.pt
+*.pth
+
+# Jupyter Notebook Checkpoints & Outputs
+.ipynb_checkpoints/
+
+# Environment Variables & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+
+# IDE / Editor Configurations
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Cache directories
+cache/
+
+# OS Specific Files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini

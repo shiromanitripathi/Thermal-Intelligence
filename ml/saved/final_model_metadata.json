@@ -1,0 +1,72 @@
+{
+  "model_version": "xgboost-firms-classifier",
+  "chosen_model": "XGBoost",
+  "selection_reason": "Highest Macro F1 and Balanced Accuracy with fast histogram training.",
+  "target": "target_multiclass",
+  "feature_names": [
+    "observation_count",
+    "day_observations",
+    "night_observations",
+    "max_frp",
+    "std_frp",
+    "mean_brightness",
+    "max_brightness",
+    "mean_bright_t31",
+    "max_bright_t31",
+    "mean_confidence_score"
+  ],
+  "class_mapping": {
+    "0": "Vegetation/agricultural fire candidate (weak label)",
+    "1": "Industrial fire candidate (weak label)",
+    "2": "Persistent thermal source candidate (weak label)",
+    "3": "Other/ephemeral hotspot (weak label)"
+  },
+  "train_rows": 518711,
+  "test_rows": 125839,
+  "test_macro_f1": 0.8203862711948415,
+  "test_balanced_accuracy": 0.9268710609671895,
+  "model_comparison": [
+    {
+      "name": "Logistic Regression",
+      "macro_f1": 0.6799,
+      "balanced_accuracy": 0.8803,
+      "accuracy": 0.8663,
+      "train_seconds": 10.69,
+      "selected": false
+    },
+    {
+      "name": "Decision Tree",
+      "macro_f1": 0.7924,
+      "balanced_accuracy": 0.9115,
+      "accuracy": 0.8995,
+      "train_seconds": 3.95,
+      "selected": false
+    },
+    {
+      "name": "Random Forest",
+      "macro_f1": 0.8106,
+      "balanced_accuracy": 0.9239,
+      "accuracy": 0.9082,
+      "train_seconds": 17.02,
+      "selected": false
+    },
+    {
+      "name": "HistGradientBoosting",
+      "macro_f1": 0.8116,
+      "balanced_accuracy": 0.9323,
+      "accuracy": 0.9166,
+      "train_seconds": 5.4,
+      "selected": false
+    },
+    {
+      "name": "XGBoost",
+      "macro_f1": 0.8204,
+      "balanced_accuracy": 0.9269,
+      "accuracy": 0.9202,
+      "train_seconds": 31.09,
+      "selected": true
+    }
+  ],
+  "label_status": "heuristic_weak_labels",
+  "osm_role": "Contextual evidence only; OSM is not a model input."
+}
