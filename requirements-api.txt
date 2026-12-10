@@ -1,0 +1,2 @@
+# Superseded: the API dependencies now live in requirements.txt.
+-r requirements.txt

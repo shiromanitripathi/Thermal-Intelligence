@@ -167,6 +167,8 @@ $$\text{feature/<feature-name>} \longrightarrow \text{development} \longrightarr
    pip install --upgrade pip
    pip install -r requirements.txt
    ```
+   
+   This installs what is needed to run the app. For training, data processing, notebooks and tests, also run `pip install -r requirements-full.txt`.
 
 5. **Configure Environment Variables:**
    Copy `.env.example` to `.env` and fill in your API credentials:

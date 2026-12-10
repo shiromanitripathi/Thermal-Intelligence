@@ -1,6 +1,8 @@
+// Deployed (Vercel): same origin, so requests go to /api/... on the same domain.
+// Local dev: the FastAPI server on port 8000. VITE_API_BASE_URL overrides both.
 const API_BASE =
-    import.meta.env.VITE_API_BASE_URL ||
-    "http://localhost:8000";
+    import.meta.env.VITE_API_BASE_URL ??
+    (import.meta.env.DEV ? "http://localhost:8000" : "");
 
 async function apiRequest(path, options = {}) {
     const response = await fetch(`${API_BASE}${path}`, {

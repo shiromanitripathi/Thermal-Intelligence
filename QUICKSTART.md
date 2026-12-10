@@ -37,6 +37,8 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
+This installs what is needed to run the app. To retrain the model, rebuild the data or run the tests, also run `pip install -r requirements-full.txt`.
+
 ## 3. Settings file
 
 Copy the template and fill in two values:
