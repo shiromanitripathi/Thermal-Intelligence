@@ -10,6 +10,7 @@ numpy>=2.0.0
 pandas>=2.0.0
 scipy>=1.11.0
 scikit-learn>=1.4.0
-xgboost==3.4.1
+# CPU-only build of XGBoost (same 'xgboost' module, without the large GPU libraries)
+xgboost-cpu==3.4.1
 requests>=2.31.0
 python-dotenv>=1.0.0
